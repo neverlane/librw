@@ -72,6 +72,18 @@ endif()
 
 add_subdirectory(src)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    option(LIBRW_METAL_TEST "Build the native Metal renderer smoke test" OFF)
+    if(LIBRW_METAL_TEST)
+        enable_language(OBJCXX)
+        find_package(SDL3 CONFIG REQUIRED)
+        add_executable(rw_metal_test src/metal/metal.mm tests/metal.mm)
+        set_target_properties(rw_metal_test PROPERTIES OBJCXX_STANDARD 17)
+        target_compile_options(rw_metal_test PRIVATE -fobjc-arc)
+        target_link_libraries(rw_metal_test PRIVATE SDL3::SDL3 "-framework Metal" "-framework QuartzCore" "-framework Foundation")
+    endif()
+endif()
+
 if(LIBRW_TOOLS AND NOT LIBRW_PLATFORM_PS2 AND NOT LIBRW_PLATFORM_NULL)
     add_subdirectory(skeleton)
 endif()
