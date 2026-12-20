@@ -1,6 +1,9 @@
 #import <Metal/Metal.h>
 #include "../src/metal/metal.h"
 #include <cstdio>
+#include <cstring>
+#include <initializer_list>
+#include <SDL3/SDL.h>
 
 using rw::metal::Renderer;
 using rw::metal::Vertex;
@@ -86,10 +89,39 @@ run(Renderer &renderer)
 	       checkPixel(target, 0, 0, {255, 0, 255, 255});
 }
 
+static bool
+present(SDL_Window *window)
+{
+	Renderer renderer;
+	if(!renderer.init(window))
+		return false;
+	for(int width : {320, 480, 320}){
+		if(!SDL_SetWindowSize(window, width, 240) || !SDL_SyncWindow(window))
+			return false;
+		SDL_PumpEvents();
+		@autoreleasepool {
+			if(!renderer.begin(nil, MTLClearColorMake(0.1, 0.2, 0.3, 1)) || !renderer.end(true))
+				return false;
+		}
+	}
+	return true;
+}
+
 int
-main()
+main(int argc, char **argv)
 {
 	@autoreleasepool {
+		if(argc == 2 && std::strcmp(argv[1], "--window") == 0){
+			if(!SDL_Init(SDL_INIT_VIDEO))
+				return 1;
+			SDL_Window *window = SDL_CreateWindow("Metal test", 320, 240,
+			    SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_NOT_FOCUSABLE);
+			bool ok = window && present(window);
+			if(window)
+				SDL_DestroyWindow(window);
+			SDL_Quit();
+			return ok ? 0 : 1;
+		}
 		Renderer renderer;
 		if(!run(renderer)){
 			std::fprintf(stderr, "Metal offscreen smoke test failed\n");
