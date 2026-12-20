@@ -1301,7 +1301,12 @@ static void
 setViewport(Raster *frameBuffer)
 {
 	Rect r = getFramebufferRect(frameBuffer);
-	if(r.w != glGlobals.presentWidth || r.h != glGlobals.presentHeight ||
+#if defined(__APPLE__) && defined(LIBRW_SDL3)
+	const bool refresh = frameBuffer->parent->type == Raster::CAMERA;
+#else
+	const bool refresh = false;
+#endif
+	if(refresh || r.w != glGlobals.presentWidth || r.h != glGlobals.presentHeight ||
 	   r.x != glGlobals.presentOffX || r.y != glGlobals.presentOffY){
 		glViewport(r.x, r.y, r.w, r.h);
 		glGlobals.presentWidth = r.w;
@@ -1459,7 +1464,11 @@ static float32 gpuTime = -1.0f;
 static bool32
 hasTimerQueries(void)
 {
+#ifdef __APPLE__
+	return 0;
+#else
 	return !gl3Caps.gles && gl3Caps.glversion >= 33;
+#endif
 }
 
 static void
@@ -1570,10 +1579,12 @@ getVideoMemory(uint64 *total, uint64 *available)
 static void
 showRaster(Raster *raster, uint32 flags)
 {
+	if (!glGlobals.window || !glGlobals.glcontext)
+		return;
 //	glViewport(raster->offsetX, raster->offsetY,
 //		raster->width, raster->height);
 
-	if(overlayCallback){
+	if(overlayCallback && SDL_GL_GetCurrentContext()){
 		bindFramebuffer(0);
 		overlayCallback();
 	}

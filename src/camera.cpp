@@ -359,7 +359,8 @@ Camera::clear(RGBA *col, uint32 mode)
 void
 Camera::showRaster(uint32 flags)
 {
-	this->frameBuffer->show(flags);
+	if (this->frameBuffer)
+		this->frameBuffer->show(flags);
 }
 
 void
