@@ -167,7 +167,14 @@ alignas(64) static std::atomic<uint64> donePos;	// what the worker has recorded
 alignas(64) static std::atomic<bool> sleeping;
 static std::mutex sleepLock;
 static std::condition_variable sleepCond;
-static std::thread worker;
+// joins its thread on destruction: an exit that skipped DeviceSystem(DEVICETERM) would have
+// std::thread's destructor terminate the process on a thread still joinable
+struct StreamWorker
+{
+	std::thread thread;
+	~StreamWorker(void) { closeStream(); }
+};
+static StreamWorker worker;
 static bool quit;
 static bool streaming;
 
@@ -410,7 +417,7 @@ commit(const void *p)
 void
 openStream(void)
 {
-	if(worker.joinable())
+	if(worker.thread.joinable())
 		return;
 	ring = (uint8*)malloc(STREAM_SIZE);
 	writePos = publishedPos = 0;
@@ -418,14 +425,14 @@ openStream(void)
 	donePos.store(0);
 	sleeping.store(false);
 	quit = false;
-	worker = std::thread(workerMain);
+	worker.thread = std::thread(workerMain);
 	streaming = true;
 }
 
 void
 closeStream(void)
 {
-	if(!worker.joinable())
+	if(!worker.thread.joinable())
 		return;
 	recordCmd();
 	{
@@ -433,7 +440,7 @@ closeStream(void)
 		quit = true;
 	}
 	sleepCond.notify_one();
-	worker.join();
+	worker.thread.join();
 	free(ring);
 	ring = nil;
 	streaming = false;

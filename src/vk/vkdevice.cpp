@@ -682,7 +682,15 @@ struct PresentJob
 static std::mutex queueLock;
 static std::mutex presentLock;
 static std::condition_variable presentCond;
-static std::thread presentThread;
+static void stopPresentThread(void);
+// joins its thread on destruction: an exit that skipped DeviceSystem(DEVICETERM) would have
+// std::thread's destructor terminate the process on a thread still joinable
+struct PresentThread
+{
+	std::thread thread;
+	~PresentThread(void) { stopPresentThread(); }
+};
+static PresentThread presentThread;
 static PresentJob presentJob;
 static bool32 presentQuit;
 static bool32 presentBusy;	// a job is queued or running
@@ -876,20 +884,20 @@ startPresentThread(void)
 	presentAcquired = 0;
 	presentStale = 0;
 	presentResult = VK_SUCCESS;
-	presentThread = std::thread(presentMain);
+	presentThread.thread = std::thread(presentMain);
 }
 
 static void
 stopPresentThread(void)
 {
-	if(!presentThread.joinable())
+	if(!presentThread.thread.joinable())
 		return;
 	{
 		std::lock_guard<std::mutex> l(presentLock);
 		presentQuit = 1;
 	}
 	presentCond.notify_all();
-	presentThread.join();
+	presentThread.thread.join();
 }
 
 void
