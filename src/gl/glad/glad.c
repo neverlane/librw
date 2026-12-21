@@ -1132,7 +1132,9 @@ static void find_coreGL(void) {
 #endif
 
 	if(major > requested_major_version) {
+		// a 4.1 context has everything of 3.3, so clamp the minor too
 		major = requested_major_version;
+		minor = requested_minor_version;
 	}
 
 	if(major == requested_major_version && minor > requested_minor_version) {
@@ -1554,7 +1556,9 @@ static void find_coreGLES2(void) {
 #endif
 
 	if(major > requested_major_version) {
+		// a 4.1 context has everything of 3.3, so clamp the minor too
 		major = requested_major_version;
+		minor = requested_minor_version;
 	}
 
 	if(major == requested_major_version && minor > requested_minor_version) {
