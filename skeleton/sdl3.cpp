@@ -1,12 +1,13 @@
 #ifdef LIBRW_SDL3
 
+#include <SDL3/SDL.h>
 #include <rw.h>
 #include "skeleton.h"
 
 using namespace sk;
 using namespace rw;
 
-#if defined(RW_OPENGL) || defined(RW_VULKAN)
+#if defined(RW_OPENGL) || defined(RW_VULKAN) || defined(RW_METAL)
 
 SDL_Window *window;
 

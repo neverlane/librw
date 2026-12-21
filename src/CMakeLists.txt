@@ -100,6 +100,23 @@ add_library(librw
 )
 add_library(librw::librw ALIAS librw)
 
+if(LIBRW_PLATFORM_METAL)
+    find_package(SDL3 CONFIG REQUIRED)
+    target_sources(librw PRIVATE
+        metal/metal.mm
+        metal/metaldevice.mm
+        metal/metalraster.mm
+        metal/metalpipe.mm
+        metal/metalplatform.cpp
+        metal/rwmetal.h
+    )
+    set_target_properties(librw PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED ON)
+    target_compile_options(librw PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+    target_compile_definitions(librw PUBLIC LIBRW_SDL3)
+    target_link_libraries(librw PUBLIC SDL3::SDL3
+        PRIVATE "-framework Metal" "-framework QuartzCore" "-framework Foundation")
+endif()
+
 if(LIBRW_PLATFORM_VULKAN)
     target_sources(librw
         PRIVATE
@@ -349,6 +366,7 @@ if(LIBRW_INSTALL)
             gl/rwgl3shader.h
         DESTINATION "${LIBRW_INSTALL_INCLUDEDIR}/src/gl"
     )
+    install(FILES metal/rwmetal.h DESTINATION "${LIBRW_INSTALL_INCLUDEDIR}/src/metal")
     install(
         FILES
             vk/rwvk.h

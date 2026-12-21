@@ -20,6 +20,12 @@
 #include "gl/rwgl3.h"
 #include "vk/rwvk.h"
 #include "gl/rwgl3plg.h"
+#ifdef RW_METAL
+#include "metal/rwmetal.h"
+#endif
+#ifdef RW_METAL
+namespace rw { namespace metal { void initSkin(void); } }
+#endif
 
 #define PLUGIN_ID ID_SKIN
 
@@ -376,6 +382,9 @@ registerSkinPlugin(void)
 	gl3::initSkin();
 #ifdef RW_VULKAN
 	vk::initSkin();
+#endif
+#ifdef RW_METAL
+	metal::initSkin();
 #endif
 
 	int32 o;

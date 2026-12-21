@@ -105,6 +105,15 @@ const char *shaderDecl310es =
 "precision highp float;\n"
 "precision highp int;\n";
 
+const char *shaderDecl300es =
+"#version 300 es\n"
+"#define VSIN(index) layout(location = index) in\n"
+"#define VSOUT out\n"
+"#define FSIN in\n"
+"#define FRAGCOLOR(c) (fragColor = c)\n"
+"precision highp float;\n"
+"precision highp int;\n";
+
 const char *shaderDecl;
 
 // this needs a define in the shaders as well!
@@ -2072,19 +2081,22 @@ startSDL3External(void)
 {
 	SDL_Window *win = *glGlobals.pWindow;
 	SDL_GLContext ctx = nil;
+	const bool angleMetal = SDL_GetHintBoolean("LIBRW_ANGLE_METAL", false);
 
 	SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, glGlobals.numSamples);
 
 	int i;
 	for(i = 0; profiles[i].gl; i++){
+		if(angleMetal && (profiles[i].gl != SDL_GL_CONTEXT_PROFILE_ES || profiles[i].major != 3))
+			continue;
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, profiles[i].gl);
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, profiles[i].major);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, profiles[i].minor);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, angleMetal ? 0 : profiles[i].minor);
 
 		ctx = SDL_GL_CreateContext(win);
 		if(ctx){
 			gl3Caps.gles = profiles[i].gl == SDL_GL_CONTEXT_PROFILE_ES;
-			gl3Caps.glversion = profiles[i].major*10 + profiles[i].minor;
+			gl3Caps.glversion = angleMetal ? 30 : profiles[i].major*10 + profiles[i].minor;
 			break;
 		}
 	}
@@ -2099,6 +2111,14 @@ startSDL3External(void)
 		return 0;
 	}
 
+	if(angleMetal){
+		const char *renderer = (const char*)glGetString(GL_RENDERER);
+		SDL_Log("librw renderer: %s", renderer ? renderer : "unknown");
+		if(!renderer || !SDL_strstr(renderer, "Metal")){
+			SDL_GL_DestroyContext(ctx);
+			return 0;
+		}
+	}
 	glGlobals.window = win;
 	glGlobals.glcontext = ctx;
 	glGlobals.presentWidth = 0;
@@ -2374,7 +2394,7 @@ initOpenGL(void)
 
 	if(gl3Caps.gles){
 		if(gl3Caps.glversion >= 30)
-			shaderDecl = shaderDecl310es;
+			shaderDecl = gl3Caps.glversion == 30 ? shaderDecl300es : shaderDecl310es;
 		else
 			shaderDecl = shaderDecl100es;
 	}else{

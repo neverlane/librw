@@ -22,6 +22,10 @@
 #define RW_GLES
 #endif
 
+#ifdef RW_METAL
+#define RWDEVICE metal
+#endif
+
 #ifdef RW_VULKAN
 #define RWDEVICE vk
 #endif
@@ -572,6 +576,7 @@ enum Platform
 	PLATFORM_WDGL = 11,	// WarDrum OpenGL
 	PLATFORM_GL3  = 12,	// my GL3 implementation
 	PLATFORM_VULKAN = 13,
+	PLATFORM_METAL = 14,
 
 	NUM_PLATFORMS,
 
@@ -646,6 +651,7 @@ enum PluginID
 	ID_RASTERWDGL    = MAKEPLUGINID(VEND_RASTER, PLATFORM_WDGL),
 	ID_RASTERGL3     = MAKEPLUGINID(VEND_RASTER, PLATFORM_GL3),
 	ID_RASTERVULKAN  = MAKEPLUGINID(VEND_RASTER, PLATFORM_VULKAN),
+	ID_RASTERMETAL   = MAKEPLUGINID(VEND_RASTER, PLATFORM_METAL),
 
 	// anything driver/device related (only as allocation tag)
 	ID_DRIVER        = MAKEPLUGINID(VEND_DRIVER, 0)

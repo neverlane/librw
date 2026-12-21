@@ -24,3 +24,6 @@
 #include "src/gl/rwgl3shader.h"
 #include "src/gl/rwgl3plg.h"
 #include "src/vk/rwvk.h"
+#ifdef RW_METAL
+#include "src/metal/rwmetal.h"
+#endif

@@ -18,6 +18,9 @@
 #include "gl/rwgl3.h"
 #include "gl/rwwdgl.h"
 #include "vk/rwvk.h"
+#ifdef RW_METAL
+#include "metal/rwmetal.h"
+#endif
 
 #define PLUGIN_ID 0
 
@@ -246,6 +249,9 @@ Engine::init(MemoryFunctions *memfuncs)
 #ifdef RW_VULKAN
 	vk::registerPlatformPlugins();
 #endif
+#ifdef RW_METAL
+	metal::registerPlatformPlugins();
+#endif
 
 	Engine::state = Initialized;
 	return 1;
@@ -280,13 +286,24 @@ Engine::open(EngineOpenParams *p)
 	engine->device = gl3::renderdevice;
 #elif RW_VULKAN
 	engine->device = vk::renderdevice;
+#elif RW_METAL
+	engine->device = metal::renderdevice;
 #elif RW_D3D9
 	engine->device = d3d::renderdevice;
 #else
 	engine->device = null::renderdevice;
 #endif
 
+#ifdef RW_METAL
+	if(!engine->device.system(DEVICEOPEN, (void*)p, 0)){
+		rwFree(engine);
+		engine = nil;
+		RWERROR((ERR_ENGINEOPEN));
+		return 0;
+	}
+#else
 	engine->device.system(DEVICEOPEN, (void*)p, 0);
+#endif
 
 	engine->dummyDefaultPipeline = ObjPipeline::create();
 	for(uint i = 0; i < NUM_PLATFORMS; i++){
@@ -320,7 +337,14 @@ Engine::start(void)
 		return 0;
 	}
 
+#ifdef RW_METAL
+	if(!engine->device.system(DEVICEINIT, nil, 0)){
+		RWERROR((ERR_ENGINESTART));
+		return 0;
+	}
+#else
 	engine->device.system(DEVICEINIT, nil, 0);
+#endif
 
 	Engine::s_plglist.construct(engine);
 	for(uint i = 0; i < NUM_PLATFORMS; i++)

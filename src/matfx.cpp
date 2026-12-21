@@ -20,6 +20,12 @@
 #include "gl/rwgl3.h"
 #include "vk/rwvk.h"
 #include "gl/rwgl3plg.h"
+#ifdef RW_METAL
+#include "metal/rwmetal.h"
+#endif
+#ifdef RW_METAL
+namespace rw { namespace metal { void initMatFX(void); } }
+#endif
 
 #define PLUGIN_ID ID_MATFX
 
@@ -622,6 +628,9 @@ registerMatFXPlugin(void)
 	gl3::initMatFX();
 #ifdef RW_VULKAN
 	vk::initMatFX();
+#endif
+#ifdef RW_METAL
+	metal::initMatFX();
 #endif
 
 	matFXGlobals.atomicOffset =

@@ -476,14 +476,170 @@ Texture::streamGetSize(void)
 	return size;
 }
 
+#ifdef RW_METAL
+// PC TXDs and Metal hosts are little endian. Read directly into the Metal
+// driver rather than trusting streamed mip sizes in the D3D staging raster.
+struct PCTextureHeader {
+	uint32 filter;
+	char name[32], mask[32];
+	uint32 format, alphaOrFourCC;
+	uint16 width, height;
+	uint8 depth, levels, type, compressionOrFlags;
+};
+
+static bool
+readPCLevels(Stream *stream, uint32 remaining, const PCTextureHeader &h, int dxt, Raster *ras)
+{
+	uint8 palette[256*4] = {};
+	uint32 palSize = h.format & Raster::PAL4 ? 128 : h.format & Raster::PAL8 ? 1024 : 0;
+	if(palSize){
+		if(dxt || palSize > remaining || stream->read8(palette, palSize) != palSize)
+			return false;
+		remaining -= palSize;
+	}
+	int color = h.format & 0xF00;
+	for(int level = 0; level < h.levels; level++){
+		int w = h.width >> level, hgt = h.height >> level;
+		if(!w) w = 1;
+		if(!hgt) hgt = 1;
+		uint32 size;
+		if(remaining < 4 || stream->read8(&size, 4) != 4 || size > remaining-4)
+			return false;
+		remaining -= 4+size;
+		if(dxt){
+			// The decoder writes entire 4x4 blocks, including at the mip tail.
+			int pw = (w+3) & ~3, ph = (hgt+3) & ~3;
+			uint32 expected = pw*ph/(dxt == 1 ? 2 : 1);
+			if(size != expected)
+				return false;
+			uint8 *data = rwNewT(uint8, size, MEMDUR_FUNCTION | ID_IMAGE);
+			if(!data) return false;
+			if(stream->read8(data, size) != size){
+				rwFree(data);
+				return false;
+			}
+			Image *img = Image::create(pw, ph, 32);
+			if(img) img->allocate();
+			if(!img || !img->pixels){
+				if(img) img->destroy();
+				rwFree(data);
+				return false;
+			}
+			img->setPixelsDXT(dxt, data);
+			rwFree(data);
+			if(dxt == 1 && color == Raster::C565)
+				img->removeMask();
+			img->width = w;
+			img->height = hgt;
+			bool locked = ras->lock(level, Raster::LOCKWRITE | Raster::LOCKNOFETCH) != nil;
+			bool ok = locked && ras->setFromImage(img);
+			if(locked) ras->unlock(level);
+			img->destroy();
+			if(!ok) return false;
+			continue;
+		}
+
+		int bpp;
+		if(palSize || color == Raster::LUM8) bpp = 1;
+		else if(color == Raster::C8888) bpp = 4;
+		else if(color == Raster::C888) bpp = size == uint32(w*hgt*3) ? 3 : 4;
+		else if(color == Raster::C1555 || color == Raster::C555 ||
+		        color == Raster::C565 || color == Raster::C4444) bpp = 2;
+		else return false;
+		if(size != uint32(w*hgt*bpp)) return false;
+		uint8 *dst = ras->lock(level, Raster::LOCKWRITE | Raster::LOCKNOFETCH);
+		if(!dst) return false;
+		// Expand backwards in the driver's tightly packed BGRA staging buffer.
+		bool ok = stream->read8(dst, size) == size;
+		for(int i = w*hgt-1; ok && (palSize || color != Raster::C8888) && i >= 0; i--){
+			uint8 *p = dst+i*bpp, *out = dst+i*4;
+			if(palSize){
+				conv_BGRA8888_from_RGBA8888(out, palette+4*(*p));
+				if(!Raster::formatHasAlpha(h.format)) out[3] = 255;
+			}else if(bpp == 1){
+				out[0] = out[1] = out[2] = *p;
+				out[3] = 255;
+			}else if(bpp == 2){
+				int v = p[0] | p[1]<<8;
+				if(color == Raster::C4444){
+					for(int c = 0; c < 4; c++) out[c] = ((v >> (4*c)) & 15)*17;
+				}else{
+					int green = color == Raster::C565 ? 63 : 31;
+					out[0] = (v & 31)*255/31;
+					out[1] = ((v >> 5) & green)*255/green;
+					out[2] = ((v >> (green == 63 ? 11 : 10)) & 31)*255/31;
+					out[3] = color == Raster::C1555 && !(v & 0x8000) ? 0 : 255;
+				}
+			}else if(color == Raster::C888){
+				if(bpp == 3) memmove(out, p, 3);
+				out[3] = 255;
+			}
+		}
+		ras->unlock(level);
+		if(!ok) return false;
+	}
+	if(remaining) stream->seek(remaining);
+	return true;
+}
+
+static Texture*
+readPCTexture(Stream *stream, uint32 length, bool d3d9)
+{
+	PCTextureHeader h;
+	static_assert(sizeof(h) == 84, "D3D native header layout");
+	if(length < 88 || length > 0x7FFFFFFF || stream->read8(&h, sizeof(h)) != sizeof(h) ||
+	   !h.width || !h.height || h.width > 16384 || h.height > 16384 || !h.levels)
+		return nil;
+	int dxt = h.compressionOrFlags;
+	if(d3d9){
+		if(dxt & 2) return nil; // cube map
+		if(!(dxt & 8)) dxt = 0;
+		else if(h.alphaOrFourCC == d3d::D3DFMT_DXT1) dxt = 1;
+		else if(h.alphaOrFourCC == d3d::D3DFMT_DXT3) dxt = 3;
+		else if(h.alphaOrFourCC == d3d::D3DFMT_DXT5) dxt = 5;
+		else return nil;
+	}
+	if(dxt && dxt != 1 && dxt != 3 && dxt != 5) return nil;
+	int levels = Raster::calculateNumLevels(h.width, h.height);
+	if(h.levels > levels) return nil;
+	int format = Raster::TEXTURE | Raster::C8888;
+	if(h.levels > 1 || (h.format & Raster::MIPMAP)){
+		format |= Raster::MIPMAP;
+		// Generate missing levels from level zero before uploading authored mips.
+		if(h.levels < levels) format |= Raster::AUTOMIPMAP;
+	}
+	Raster *ras = Raster::create(h.width, h.height, 32, format);
+	if(!ras) return nil;
+	if(!readPCLevels(stream, length-88, h, dxt, ras)){
+		ras->destroy();
+		return nil;
+	}
+	Texture *tex = Texture::create(ras);
+	if(!tex){
+		ras->destroy();
+		return nil;
+	}
+	tex->filterAddressing = h.filter;
+	memcpy(tex->name, h.name, 32);
+	memcpy(tex->mask, h.mask, 32);
+	tex->name[31] = tex->mask[31] = '\0';
+	return tex;
+}
+#endif
+
 Texture*
 Texture::streamReadNative(Stream *stream)
 {
-	if(!findChunk(stream, ID_STRUCT, nil, nil)){
+	uint32 length;
+	if(!findChunk(stream, ID_STRUCT, &length, nil)){
 		RWERROR((ERR_CHUNK, "STRUCT"));
 		return nil;
 	}
 	uint32 platform = stream->readU32();
+#ifdef RW_METAL
+	if(rw::platform == PLATFORM_METAL && (platform == PLATFORM_D3D8 || platform == PLATFORM_D3D9))
+		return readPCTexture(stream, length, platform == PLATFORM_D3D9);
+#endif
 	stream->seek(-16);
 	if(platform == FOURCC_PS2)
 		return ps2::readNativeTexture(stream);
@@ -499,7 +655,7 @@ Texture::streamReadNative(Stream *stream)
 	if(platform == PLATFORM_VULKAN)
 		return vk::readNativeTexture(stream);
 #endif
-	assert(0 && "unsupported platform");
+	RWERROR((ERR_PLATFORM, platform));
 	return nil;
 }
 

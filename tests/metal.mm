@@ -84,6 +84,32 @@ run(Renderer &renderer)
 	   !checkPixel(target, 127, 95, {0, 0, 0, 255}))
 		return false;
 
+	Vertex quad[] = {
+		{-1, -1, 0, 1, 255, 0, 0, 255, 0, 0},
+		{ 1, -1, 0, 1, 255, 0, 0, 255, 1, 0},
+		{ 1,  1, 0, 1, 255, 0, 0, 255, 1, 1},
+		{-1,  1, 0, 1, 255, 0, 0, 255, 0, 1}
+	};
+	simd_float4x4 nearMatrix = matrix_identity_float4x4;
+	nearMatrix.columns[0].x = 0.5f;
+	nearMatrix.columns[3].x = -0.5f;
+	nearMatrix.columns[3].z = 0.25f;
+	if(!renderer.begin(target, MTLClearColorMake(0, 0, 0, 1)) ||
+	   !renderer.draw(quad, 4, indices, 6, nil, &nearMatrix))
+		return false;
+	for(auto &v : quad){
+		v.r = 0;
+		v.g = 255;
+	}
+	simd_float4x4 farMatrix = matrix_identity_float4x4;
+	farMatrix.columns[3].z = 0.75f;
+	if(!renderer.draw(quad, 4, indices, 6, nil, &farMatrix) ||
+	   !renderer.draw(textured, 4, indices, 6, texture) || !renderer.end(true) ||
+	   !checkPixel(target, 32, 48, {0, 0, 255, 255}) ||
+	   !checkPixel(target, 96, 48, {0, 255, 0, 255}) ||
+	   !checkPixel(target, 82, 77, texels[2]))
+		return false;
+
 	return renderer.begin(target, MTLClearColorMake(1, 0, 1, 1)) && renderer.end(true) &&
 	       checkPixel(target, 82, 60, {255, 0, 255, 255}) &&
 	       checkPixel(target, 0, 0, {255, 0, 255, 255});

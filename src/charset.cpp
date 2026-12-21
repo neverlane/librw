@@ -13,6 +13,9 @@
 #include "d3d/rwd3d.h"
 #include "gl/rwgl3.h"
 #include "vk/rwvk.h"
+#ifdef RW_METAL
+#include "metal/rwmetal.h"
+#endif
 
 
 #define PLUGIN_ID 1000	// TODO: find a better ID

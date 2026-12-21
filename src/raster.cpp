@@ -580,7 +580,7 @@ Raster::convertTexToCurrentPlatform(rw::Raster *ras)
 {
 	using namespace rw;
 
-	if(ras->platform == rw::platform)
+	if(ras == nil || ras->platform == rw::platform)
 		return ras;
 	// compatible platforms
 	if((ras->platform == PLATFORM_D3D8 && rw::platform == PLATFORM_D3D9) ||
@@ -617,29 +617,38 @@ Raster::convertTexToCurrentPlatform(rw::Raster *ras)
 		return ras;
 	// TODO: maybe don't *always* do this?
 	img->unpalettize();
-	Raster::imageFindRasterFormat(img, Raster::TEXTURE, &width, &height, &depth, &format);
+	if(!Raster::imageFindRasterFormat(img, Raster::TEXTURE, &width, &height, &depth, &format)){
+		img->destroy();
+		return ras;
+	}
 	format |= ras->format & (Raster::MIPMAP | Raster::AUTOMIPMAP);
 	Raster *newras = Raster::create(width, height, depth, format);
 	if(newras == nil){
 		img->destroy();
 		return ras;
 	}
-	newras->setFromImage(img);
+	bool ok = newras->setFromImage(img) != nil;
 	img->destroy();
 	int numLevels = ras->getNumLevels();
-	for(int i = 1; i < numLevels; i++){
-		ras->lock(i, Raster::LOCKREAD);
+	int dstLevels = newras->getNumLevels();
+	for(int i = 1; ok && i < numLevels && i < dstLevels; i++){
+		ok = ras->lock(i, Raster::LOCKREAD) != nil;
+		if(!ok) break;
 		img = ras->toImage();
-		if(img == nil){
-			ras->unlock(i);
-			continue;
-		}
-		// TODO: maybe don't *always* do this?
-		img->unpalettize();
-		newras->lock(i, Raster::LOCKWRITE|Raster::LOCKNOFETCH);
-		newras->setFromImage(img);
-		newras->unlock(i);
 		ras->unlock(i);
+		ok = img != nil;
+		if(!ok) break;
+		img->unpalettize();
+		ok = newras->lock(i, Raster::LOCKWRITE|Raster::LOCKNOFETCH) != nil;
+		if(ok){
+			ok = newras->setFromImage(img) != nil;
+			newras->unlock(i);
+		}
+		img->destroy();
+	}
+	if(!ok){
+		newras->destroy();
+		return ras;
 	}
 	ras->destroy();
 	ras = newras;
