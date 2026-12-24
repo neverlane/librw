@@ -337,14 +337,8 @@ Engine::start(void)
 		return 0;
 	}
 
-#ifdef RW_METAL
-	if(!engine->device.system(DEVICEINIT, nil, 0)){
-		RWERROR((ERR_ENGINESTART));
+	if(!engine->device.system(DEVICEINIT, nil, 0))
 		return 0;
-	}
-#else
-	engine->device.system(DEVICEINIT, nil, 0);
-#endif
 
 	Engine::s_plglist.construct(engine);
 	for(uint i = 0; i < NUM_PLATFORMS; i++)
